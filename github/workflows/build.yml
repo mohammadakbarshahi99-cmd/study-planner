@@ -1,0 +1,91 @@
+
+name: Build Study Planner APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Check Flutter
+        run: |
+          flutter --version
+          flutter doctor -v
+
+      - name: Check Source Files
+        run: |
+          test -f main.dart
+          test -f pubspec.yaml
+
+      - name: Create Flutter Project
+        run: |
+          flutter create \
+            --platforms=android \
+            --project-name study_planner \
+            app
+
+      - name: Copy Application Files
+        run: |
+          cp main.dart app/lib/main.dart
+          cp pubspec.yaml app/pubspec.yaml
+
+      - name: Configure Android SDK
+        run: |
+          sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 29/' app/android/app/build.gradle.kts
+          sed -i 's/targetSdk = flutter.targetSdkVersion/targetSdk = 35/' app/android/app/build.gradle.kts
+
+          echo "Android configuration:"
+          cat app/android/app/build.gradle.kts
+
+      - name: Install Dependencies
+        working-directory: app
+        run: |
+          flutter pub get
+
+      - name: Build Release APK
+        working-directory: app
+        shell: bash
+        run: |
+          set -o pipefail
+          flutter build apk --release --verbose 2>&1 | tee ../build.log
+
+      - name: Upload APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: StudyPlanner-Android-APK
+          path: app/build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 30
+
+      - name: Upload Build Diagnostic Log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: StudyPlanner-Build-Log
+          path: build.log
+          if-no-files-found: ignore
+          retention-days: 7
